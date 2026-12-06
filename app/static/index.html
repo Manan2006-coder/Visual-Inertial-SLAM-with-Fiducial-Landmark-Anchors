@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IE415 Visual-Inertial SLAM (Hybrid 4.3)</title>
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 16px; }
+    h1 { margin: 0 0 4px 0; font-size: 1.35rem; }
+    .sub { color: var(--muted); font-size: 0.9rem; margin-bottom: 16px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 14px; margin-bottom: 14px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+    .card h2 { margin: 0 0 10px 0; font-size: 1rem; color: var(--accent); }
+    label { display: block; font-size: 0.82rem; color: var(--muted); margin: 8px 0 4px; }
+    input, select, button {
+      width: 100%; padding: 8px 10px; border-radius: 6px;
+      border: 1px solid var(--border); background: #0f172a; color: var(--text); font-size: 0.9rem;
+    }
+    button { background: #0284c7; border: none; font-weight: 600; cursor: pointer; margin-top: 10px; }
+    button:hover { background: #0369a1; }
+    button.secondary { background: #334155; }
+    button.danger { background: #dc2626; }
+    .row { display: flex; gap: 8px; }
+    .row > * { flex: 1; }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .kpi { background: #0f172a; border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
+    .kpi .val { font-size: 1.2rem; font-weight: 700; color: var(--ok); }
+    .kpi .lbl { font-size: 0.78rem; color: var(--muted); }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
+    .badge.ok { background: #14532d; color: #86efac; }
+    .badge.warn { background: #78350f; color: #fde68a; }
+    .previews { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+    .previews img { width: 100%; border-radius: 6px; border: 1px solid var(--border); }
+    #plot3d, #plot2d { width: 100%; height: 420px; }
+    .log { font-family: monospace; font-size: 0.8rem; color: #cbd5e1; white-space: pre-wrap; max-height: 150px; overflow: auto; }
+  </style>
+</head>
+<body>
+  <h1>IE415 Visual–Inertial SLAM with ArUco Landmarks</h1>
+  <div class="sub">Architecture 4.3 Phone–Laptop Hybrid Console (Moto G64 5G &harr; Dell Windows 10)</div>
+
+  <div class="grid">
+    <!-- 1. Status & Acquisition -->
+    <div class="card">
+      <h2>1. Camera, Sensor & Hybrid Status</h2>
+      <div id="statusBox" class="log">Loading status...</div>
+      <label>Acquisition Session Name (for Moto G64 5G Live IMU)</label>
+      <input id="acqSession" value="live_run_01" />
+      <div class="row">
+        <button onclick="startAcq()">Start Acquisition</button>
+        <button class="danger" onclick="stopAcq()">Stop Acquisition</button>
+      </div>
+    </div>
+
+    <!-- 2. Dataset Upload / Save & Load -->
+    <div class="card">
+      <h2>2. Upload / Load Dataset</h2>
+      <form id="uploadForm" onsubmit="uploadSession(event)">
+        <label>Session Folder Name</label>
+        <input name="session_name" id="upName" placeholder="exp1_simple" required />
+        <label>Video (.mp4 from OpenCamera)</label>
+        <input type="file" name="video" accept="video/*" required />
+        <label>Sensor Logger Export (.zip — easiest, no unzip needed)</label>
+        <input type="file" name="sensor_zip" accept=".zip" />
+        <label>OR Merged imu.csv</label>
+        <input type="file" name="imu_file" accept=".csv" />
+        <div class="row">
+          <div>
+            <label>Accelerometer.csv</label>
+            <input type="file" name="accel_file" accept=".csv" />
+          </div>
+          <div>
+            <label>Gyroscope.csv</label>
+            <input type="file" name="gyro_file" accept=".csv" />
+          </div>
+        </div>
+        <button type="submit">Upload to Laptop</button>
+      </form>
+    </div>
+
+    <!-- 3. Processing Controls -->
+    <div class="card">
+      <h2>3. Run Estimation &amp; Mapping</h2>
+      <label>Select Dataset</label>
+      <select id="sessionSelect" onchange="loadResults()"></select>
+      <div class="row">
+        <div>
+          <label>Estimation Mode</label>
+          <select id="modeSelect">
+            <option value="slam">ArUco-Anchored Graph SLAM</option>
+            <option value="baseline">Baseline VIO Only</option>
+            <option value="relocalize">Repeat Run (Relocalize)</option>
+          </select>
+        </div>
+        <div>
+          <label>Marker Size (mm)</label>
+          <input id="markerMm" type="number" value="115" step="1" />
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label>Anchor Marker ID</label>
+          <input id="anchorId" type="number" value="0" />
+        </div>
+        <div>
+          <label>Saved Map Session (Relocalize)</label>
+          <select id="mapSessionSelect"><option value="">(none)</option></select>
+        </div>
+      </div>
+      <label><input type="checkbox" id="closedLoopChk" style="width:auto;margin-right:6px;" />Closed-loop path evaluation</label>
+      <button onclick="runPipeline()">Initiate Processing</button>
+      <div id="procMsg" class="log" style="margin-top:8px;"></div>
+    </div>
+  </div>
+
+  <!-- 4. Diagnostics KPIs -->
+  <div class="card" style="margin-bottom:14px;">
+    <h2>4. Performance &amp; Diagnostics</h2>
+    <div class="kpis" id="kpiRow"></div>
+  </div>
+
+  <!-- 5. 3D & 2D Trajectory & Map -->
+  <div class="grid">
+    <div class="card">
+      <h2>5A. 3D Trajectory &amp; ArUco Landmark Map</h2>
+      <div id="plot3d"></div>
+    </div>
+    <div class="card">
+      <h2>5B. Top-Down XY Comparison (Baseline vs ArUco-SLAM)</h2>
+      <div id="plot2d"></div>
+    </div>
+  </div>
+
+  <!-- 6. Detected Marker Frames -->
+  <div class="card">
+    <h2>6. Detected ArUco Marker Frames</h2>
+    <div class="previews" id="previewGrid">Run a session to inspect annotated ArUco detections.</div>
+  </div>
+
+  <script>
+    async function refreshStatus() {
+      const r = await fetch('/api/status');
+      const d = await r.json();
+      const cal = d.calibration.loaded
+        ? `CALIBRATED (${d.calibration.resolution}, RMS=${d.calibration.rms_error_px}px, ${d.calibration.orientation})`
+        : 'NOT CALIBRATED YET (run calibration/calibrate.py)';
+      const acq = d.live_acquisition;
+      document.getElementById('statusBox').textContent =
+        `Hybrid Server URL (Phone & Laptop): http://${d.laptop_ip}:${d.port}\n` +
+        `Sensor Logger HTTP Push Endpoint:    http://${d.laptop_ip}:${d.port}/api/live/imu\n` +
+        `Camera Calibration: ${cal}\n` +
+        `Live Acquisition:   ${acq.recording ? 'RECORDING (' + acq.session_name + ')' : 'IDLE'} | IMU packets: ${acq.imu_packets}`;
+    }
+
+    async function refreshSessions() {
+      const r = await fetch('/api/sessions');
+      const list = await r.json();
+      const sel = document.getElementById('sessionSelect');
+      const mapSel = document.getElementById('mapSessionSelect');
+      const cur = sel.value;
+      sel.innerHTML = '';
+      mapSel.innerHTML = '<option value="">(none)</option>';
+      for (const s of list) {
+        const tag = s.processed ? ' [processed]' : '';
+        sel.innerHTML += `<option value="${s.name}">${s.name}${tag}</option>`;
+        if (s.has_map) {
+          mapSel.innerHTML += `<option value="${s.name}">${s.name}</option>`;
+        }
+      }
+      if (cur && [...sel.options].some(o => o.value === cur)) sel.value = cur;
+      if (sel.value) loadResults();
+    }
+
+    async function startAcq() {
+      const name = document.getElementById('acqSession').value;
+      await fetch('/api/acquire/start', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({session_name: name})
+      });
+      refreshStatus();
+    }
+
+    async function stopAcq() {
+      await fetch('/api/acquire/stop', {method: 'POST'});
+      refreshStatus();
+      refreshSessions();
+    }
+
+    async function uploadSession(ev) {
+      ev.preventDefault();
+      const fd = new FormData(ev.target);
+      document.getElementById('procMsg').textContent = 'Uploading dataset...';
+      const r = await fetch('/api/sessions/upload', {method: 'POST', body: fd});
+      const res = await r.json();
+      document.getElementById('procMsg').textContent = JSON.stringify(res, null, 2);
+      await refreshSessions();
+      document.getElementById('sessionSelect').value = res.session;
+    }
+
+    async function runPipeline() {
+      const session = document.getElementById('sessionSelect').value;
+      if (!session) return alert('Select or upload a session first.');
+      document.getElementById('procMsg').textContent = `Processing ${session}... please wait.`;
+      const body = {
+        session,
+        mode: document.getElementById('modeSelect').value,
+        marker_mm: parseFloat(document.getElementById('markerMm').value),
+        anchor_id: parseInt(document.getElementById('anchorId').value, 10),
+        anchor_map_session: document.getElementById('mapSessionSelect').value || null,
+        closed_loop: document.getElementById('closedLoopChk').checked
+      };
+      const r = await fetch('/api/process', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(body)
+      });
+      const data = await r.json();
+      if (!r.ok) {
+        document.getElementById('procMsg').textContent = 'Error: ' + JSON.stringify(data);
+        return;
+      }
+      document.getElementById('procMsg').textContent =
+        `Done in ${data.diagnostics.runtime_sec.toFixed(2)}s (${data.diagnostics.processing_fps.toFixed(1)} FPS).`;
+      await refreshSessions();
+      renderResults(data.diagnostics, null, null, data.evaluation);
+      loadResults();
+    }
+
+    async function loadResults() {
+      const session = document.getElementById('sessionSelect').value;
+      if (!session) return;
+      const r = await fetch(`/api/sessions/${session}/results`);
+      if (!r.ok) return;
+      const data = await r.json();
+      renderResults(data.diagnostics, data.trajectories, data.marker_map, data.evaluation, session);
+    }
+
+    function renderResults(diag, traj, mmap, evalData, sessionName) {
+      const kpis = [
+        ['Frames Processed', diag.frames_processed],
+        ['IMU Rate (Hz)', diag.imu_rate_hz.toFixed(1)],
+        ['Sync Offset (s)', `${diag.sync_offset_sec.toFixed(3)} (r=${diag.sync_confidence.toFixed(2)})`],
+        ['Markers Mapped', diag.unique_markers_mapped.join(', ') || 'None'],
+        ['Detection Rate', `${(diag.marker_detection_rate * 100).toFixed(1)}%`],
+        ['Loop Residual', `${diag.loop_closure_residual_before_m.toFixed(3)}m -> ${diag.loop_closure_residual_after_m.toFixed(3)}m`],
+        ['Runtime / FPS', `${diag.runtime_sec.toFixed(2)}s / ${diag.processing_fps.toFixed(1)} fps`]
+      ];
+      if (evalData && evalData.aruco_slam && evalData.aruco_slam.ate_rmse_m !== undefined) {
+        kpis.push(['ATE RMSE (SLAM vs Base)', `${evalData.aruco_slam.ate_rmse_m.toFixed(3)}m vs ${evalData.baseline.ate_rmse_m.toFixed(3)}m`]);
+      }
+      document.getElementById('kpiRow').innerHTML = kpis.map(
+        ([l, v]) => `<div class="kpi"><div class="val">${v}</div><div class="lbl">${l}</div></div>`
+      ).join('');
+
+      if (traj && mmap) {
+        const b = traj.baseline_positions;
+        const s = traj.slam_positions;
+        const mIds = Object.keys(mmap.markers || {});
+        const mPos = mIds.map(id => mmap.markers[id].position_m);
+
+        Plotly.newPlot('plot3d', [
+          { type: 'scatter3d', mode: 'lines', name: 'Baseline VIO', x: b.map(p=>p[0]), y: b.map(p=>p[1]), z: b.map(p=>p[2]), line: {color: '#f87171', dash: 'dash', width: 4} },
+          { type: 'scatter3d', mode: 'lines', name: 'ArUco-SLAM', x: s.map(p=>p[0]), y: s.map(p=>p[1]), z: s.map(p=>p[2]), line: {color: '#38bdf8', width: 5} },
+          { type: 'scatter3d', mode: 'markers+text', name: 'ArUco Markers', x: mPos.map(p=>p[0]), y: mPos.map(p=>p[1]), z: mPos.map(p=>p[2]), text: mIds.map(id=>'M'+id), marker: {size: 7, color: '#facc15', symbol: 'square'} }
+        ], { paper_bgcolor: '#1e293b', font: {color: '#f8fafc'}, margin: {l:0,r:0,t:10,b:0} });
+
+        Plotly.newPlot('plot2d', [
+          { type: 'scatter', mode: 'lines', name: 'Baseline VIO', x: b.map(p=>p[0]), y: b.map(p=>p[1]), line: {color: '#f87171', dash: 'dash'} },
+          { type: 'scatter', mode: 'lines', name: 'ArUco-SLAM', x: s.map(p=>p[0]), y: s.map(p=>p[1]), line: {color: '#38bdf8', width: 3} },
+          { type: 'scatter', mode: 'markers+text', name: 'Markers', x: mPos.map(p=>p[0]), y: mPos.map(p=>p[1]), text: mIds.map(id=>'M'+id), textposition: 'top center', marker: {size: 10, color: '#facc15', symbol: 'square'} }
+        ], { paper_bgcolor: '#1e293b', plot_bgcolor: '#0f172a', font: {color: '#f8fafc'}, xaxis: {title: 'X (m)', scaleanchor: 'y'}, yaxis: {title: 'Y (m)'}, margin: {l:45,r:10,t:10,b:40} });
+      }
+
+      if (sessionName && diag.preview_images && diag.preview_images.length) {
+        document.getElementById('previewGrid').innerHTML = diag.preview_images.map(
+          fn => `<img src="/api/sessions/${sessionName}/previews/${fn}" alt="${fn}" />`
+        ).join('');
+      }
+    }
+
+    refreshStatus();
+    refreshSessions();
+    setInterval(refreshStatus, 3000);
+  </script>
+</body>
+</html>

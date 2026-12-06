@@ -1,0 +1,48 @@
+{
+  "image_width": 640,
+  "image_height": 480,
+  "square_size_m": 0.024,
+  "rms_reprojection_error_px": 0.1,
+  "camera_matrix": [
+    [
+      520.0,
+      0.0,
+      320.0
+    ],
+    [
+      0.0,
+      520.0,
+      240.0
+    ],
+    [
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "dist_coeffs": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "phone_orientation": "portrait",
+  "R_imu_from_cam": [
+    [
+      1.0,
+      0.0,
+      0.0
+    ],
+    [
+      0.0,
+      1.0,
+      0.0
+    ],
+    [
+      0.0,
+      0.0,
+      1.0
+    ]
+  ]
+}

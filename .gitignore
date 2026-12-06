@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+env/
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/
+
+# Large temporary uploads / raw scratch videos (keep curated datasets in datasets/)
+tmp/
+uploads/
+*.tmp
+*.log
+
+# Keep recorded sessions local; version only the synthetic demo inputs.
+datasets/*
+!datasets/demo_synthetic/
+datasets/demo_synthetic/output/
+
+# Keep the locally measured phone calibration out of the public repository.
+calibration/calib.json
+
+# Generated large printables (reproducible via scripts/generate_printables.py)
+printables/*.png
+printables/markers/*.png
